@@ -1,0 +1,248 @@
+---
+import MainLayout from '@/layouts/MainLayout.astro';
+import { prisma } from '@/lib/prisma';
+import { formatDate, daysUntilDeadline, getPriorityLabel } from '@/lib/utils';
+import { ClipboardCheck, Users, CircleCheckBig, Bell, CircleCheck } from '@lucide/astro';
+
+const user = Astro.locals.user!;
+const isAdmin = user.role === 'ADMIN';
+
+// Stats
+const todayStart = new Date();
+todayStart.setHours(0, 0, 0, 0);
+const todayEnd = new Date();
+todayEnd.setHours(23, 59, 59, 999);
+
+const totalTasks = await prisma.task.count();
+const totalMembers = await prisma.user.count({ where: { role: 'MAHASISWA' } });
+const totalReminders = await prisma.reminder.count();
+
+// Tasks deadline today
+const tasksDeadlineToday = await prisma.task.count({
+  where: {
+    deadline: {
+      gte: todayStart,
+      lte: todayEnd,
+    },
+  },
+});
+
+// New announcements today
+const newAnnouncementsToday = await prisma.announcement.count({
+  where: {
+    createdAt: {
+      gte: todayStart,
+      lte: todayEnd,
+    },
+  },
+});
+
+// Tasks approaching deadline (within 7 days)
+const now = new Date();
+const weekFromNow = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+const upcomingTasks = await prisma.task.findMany({
+  where: {
+    deadline: {
+      gte: now,
+      lte: weekFromNow,
+    },
+  },
+  include: { subject: true },
+  orderBy: { deadline: 'asc' },
+  take: 5,
+});
+
+// Recent announcements
+const recentAnnouncements = await prisma.announcement.findMany({
+  orderBy: { createdAt: 'desc' },
+  take: 3,
+});
+
+// For mahasiswa: get their task completion stats
+let completedTasks = 0;
+let totalAssigned = 0;
+let myStatuses: any[] = [];
+
+if (!isAdmin) {
+  myStatuses = await prisma.taskStatusRecord.findMany({
+    where: { userId: user.userId },
+    include: {
+      task: { include: { subject: true } },
+    },
+  });
+  totalAssigned = myStatuses.length;
+  completedTasks = myStatuses.filter((s) => s.status === 'SELESAI').length;
+} else {
+  // Admin: overall completion
+  const allStatuses = await prisma.taskStatusRecord.count();
+  const allCompleted = await prisma.taskStatusRecord.count({ where: { status: 'SELESAI' } });
+  totalAssigned = allStatuses;
+  completedTasks = allCompleted;
+}
+
+const completionPercent = totalAssigned > 0 ? Math.round((completedTasks / totalAssigned) * 100) : 0;
+
+// Deadline color helper
+function getDeadlineColor(days: number): string {
+  if (days <= 1) return 'text-red-600 bg-red-50';
+  if (days <= 3) return 'text-yellow-600 bg-yellow-50';
+  return 'text-green-600 bg-green-50';
+}
+
+function getPriorityDot(prioritas: string): string {
+  if (prioritas === 'TINGGI') return 'bg-red-500';
+  if (prioritas === 'SEDANG') return 'bg-yellow-500';
+  return 'bg-green-500';
+}
+---
+
+<MainLayout title="Dashboard">
+  <!-- Page Header -->
+  <div class="mb-8">
+    <h1 class="text-2xl font-bold text-gray-900">Dashboard</h1>
+    <p class="text-gray-500 mt-1">
+      Selamat datang, <span class="font-medium text-gray-700">{user.name}</span>
+      {isAdmin && <span class="ml-1 text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full font-medium">Admin</span>}
+    </p>
+  </div>
+
+  <!-- Hari Ini Summary -->
+  <div class="bg-indigo-50 border border-indigo-100 rounded-xl p-5 mb-8">
+    <h2 class="text-sm font-bold text-indigo-900 uppercase tracking-wider mb-3">Hari Ini</h2>
+    <ul class="space-y-2">
+      <li class="flex items-center gap-2 text-indigo-800">
+        <span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
+        <span class="font-medium">{tasksDeadlineToday}</span> tugas deadline
+      </li>
+      <li class="flex items-center gap-2 text-indigo-800">
+        <span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
+        <span class="font-medium">{totalAssigned - completedTasks}</span> tugas belum selesai
+      </li>
+      <li class="flex items-center gap-2 text-indigo-800">
+        <span class="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
+        <span class="font-medium">{newAnnouncementsToday}</span> pengumuman baru
+      </li>
+    </ul>
+  </div>
+
+  <!-- Stat Cards -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+    <!-- Total Tugas -->
+    <div class="bg-white rounded-xl border border-gray-200 p-5">
+      <div class="flex items-center gap-4">
+        <div class="w-10 h-10 bg-blue-50 rounded-lg flex items-center justify-center shrink-0">
+          <ClipboardCheck class="w-5 h-5 text-blue-600" />
+        </div>
+        <div>
+          <p class="text-sm text-gray-500">Total Tugas Aktif</p>
+          <p class="text-2xl font-bold text-gray-900 mt-1">{totalTasks}</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Jumlah Mahasiswa -->
+    {isAdmin && (
+      <div class="bg-white rounded-xl border border-gray-200 p-5">
+        <div class="flex items-center gap-4">
+          <div class="w-10 h-10 bg-purple-50 rounded-lg flex items-center justify-center shrink-0">
+            <Users class="w-5 h-5 text-purple-600" />
+          </div>
+          <div>
+            <p class="text-sm text-gray-500">Jumlah Mahasiswa</p>
+            <p class="text-2xl font-bold text-gray-900 mt-1">{totalMembers}</p>
+          </div>
+        </div>
+      </div>
+    )}
+
+    <!-- Persentase Selesai -->
+    <div class="bg-white rounded-xl border border-gray-200 p-5">
+      <div class="flex items-center gap-4">
+        <div class="w-10 h-10 bg-green-50 rounded-lg flex items-center justify-center shrink-0">
+          <CircleCheckBig class="w-5 h-5 text-green-600" />
+        </div>
+        <div>
+          <p class="text-sm text-gray-500">{isAdmin ? 'Tugas Selesai' : 'Tugas Saya Selesai'}</p>
+          <p class="text-2xl font-bold text-gray-900 mt-1">{completionPercent}%</p>
+        </div>
+      </div>
+      <div class="mt-3 w-full bg-gray-100 rounded-full h-2">
+        <div class="bg-green-500 h-2 rounded-full transition-all" style={`width: ${completionPercent}%`}></div>
+      </div>
+    </div>
+
+    <!-- Reminder Terkirim -->
+    <div class="bg-white rounded-xl border border-gray-200 p-5">
+      <div class="flex items-center gap-4">
+        <div class="w-10 h-10 bg-orange-50 rounded-lg flex items-center justify-center shrink-0">
+          <Bell class="w-5 h-5 text-orange-600" />
+        </div>
+        <div>
+          <p class="text-sm text-gray-500">Reminder Terkirim</p>
+          <p class="text-2xl font-bold text-gray-900 mt-1">{totalReminders}</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Content Grid -->
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- Tugas Mendekati Deadline -->
+    <div class="lg:col-span-2 bg-white rounded-xl border border-gray-200">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
+        <h2 class="font-semibold text-gray-900">Tugas Mendekati Deadline</h2>
+        <a href="/tugas" class="text-sm text-indigo-600 hover:text-indigo-700 font-medium">Lihat semua →</a>
+      </div>
+      <div class="divide-y divide-gray-100">
+        {upcomingTasks.length === 0 ? (
+          <div class="px-6 py-12 text-center">
+            <CircleCheck class="w-12 h-12 text-gray-300 mx-auto mb-3" />
+            <p class="text-gray-500 text-sm">Tidak ada tugas mendekati deadline 🎉</p>
+          </div>
+        ) : (
+          upcomingTasks.map((task) => {
+            const days = daysUntilDeadline(task.deadline);
+            return (
+              <a href={`/tugas/${task.id}`} class="flex items-center gap-4 px-6 py-4 hover:bg-gray-50 transition-colors">
+                <div class={`w-2 h-2 rounded-full flex-shrink-0 ${getPriorityDot(task.prioritas)}`}></div>
+                <div class="flex-1 min-w-0">
+                  <p class="text-sm font-medium text-gray-900 truncate">{task.judul}</p>
+                  <p class="text-xs text-gray-500">{task.subject.namaMatkul}</p>
+                </div>
+                <div class="text-right flex-shrink-0">
+                  <span class={`inline-block text-xs font-medium px-2 py-1 rounded-full ${getDeadlineColor(days)}`}>
+                    {days <= 0 ? 'Hari ini!' : days === 1 ? 'Besok' : `${days} hari lagi`}
+                  </span>
+                  <p class="text-xs text-gray-400 mt-1">{formatDate(task.deadline)}</p>
+                </div>
+              </a>
+            );
+          })
+        )}
+      </div>
+    </div>
+
+    <!-- Pengumuman Terbaru -->
+    <div class="bg-white rounded-xl border border-gray-200">
+      <div class="flex items-center justify-between px-6 py-4 border-b border-gray-200">
+        <h2 class="font-semibold text-gray-900">Pengumuman</h2>
+        <a href="/pengumuman" class="text-sm text-indigo-600 hover:text-indigo-700 font-medium">Semua →</a>
+      </div>
+      <div class="divide-y divide-gray-100">
+        {recentAnnouncements.length === 0 ? (
+          <div class="px-6 py-12 text-center">
+            <p class="text-gray-500 text-sm">Belum ada pengumuman</p>
+          </div>
+        ) : (
+          recentAnnouncements.map((ann) => (
+            <div class="px-6 py-4">
+              <p class="text-sm font-medium text-gray-900">{ann.judul}</p>
+              <p class="text-xs text-gray-500 mt-1 line-clamp-2">{ann.isi}</p>
+              <p class="text-xs text-gray-400 mt-2">{formatDate(ann.createdAt)}</p>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  </div>
+</MainLayout>

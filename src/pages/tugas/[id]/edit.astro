@@ -1,0 +1,190 @@
+---
+import MainLayout from '@/layouts/MainLayout.astro';
+import { prisma } from '@/lib/prisma';
+import { ArrowLeft, ChevronDown } from '@lucide/astro';
+
+const user = Astro.locals.user!;
+if (user.role !== 'ADMIN') return Astro.redirect('/dashboard');
+
+const { id } = Astro.params;
+const task = await prisma.task.findUnique({
+  where: { id: parseInt(id!) },
+  include: { subject: true },
+});
+
+if (!task) return Astro.redirect('/tugas');
+
+const subjects = await prisma.subject.findMany({ orderBy: { namaMatkul: 'asc' } });
+
+// Handle form submission
+if (Astro.request.method === 'POST') {
+  const formData = await Astro.request.formData();
+  await prisma.task.update({
+    where: { id: task.id },
+    data: {
+      judul: formData.get('judul') as string,
+      subjectId: parseInt(formData.get('subject_id') as string),
+      deskripsi: formData.get('deskripsi') as string,
+      lampiranUrl: formData.get('lampiranUrl') as string || null,
+      deadline: new Date(formData.get('deadline') as string),
+      prioritas: formData.get('prioritas') as 'TINGGI' | 'SEDANG' | 'RENDAH',
+    },
+  });
+  return Astro.redirect(`/tugas/${task.id}`);
+}
+
+// Format deadline for datetime-local input
+const deadlineStr = task.deadline.toISOString().slice(0, 16);
+---
+
+<MainLayout title="Edit Tugas">
+  <div>
+    <div class="flex items-center gap-3 mb-6">
+      <a href={`/tugas/${task.id}`} class="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
+        <ArrowLeft class="w-5 h-5" />
+      </a>
+      <div>
+        <h1 class="text-2xl font-bold text-gray-900">Edit Tugas</h1>
+        <p class="text-gray-500 mt-0.5">Perbarui informasi tugas</p>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-xl border border-gray-200 p-6">
+      <form method="POST" class="space-y-5">
+        <div>
+          <label for="judul" class="block text-sm font-medium text-gray-700 mb-1.5">Judul Tugas</label>
+          <input type="text" id="judul" name="judul" required value={task.judul}
+            class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+        </div>
+
+        <div>
+          <label for="subject_id" class="block text-sm font-medium text-gray-700 mb-1.5">Mata Kuliah</label>
+          <div class="relative">
+            <select id="subject_id" name="subject_id" required
+              class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none appearance-none bg-white">
+              {subjects.map((s) => (
+                <option value={s.id} selected={s.id === task.subjectId}>{s.namaMatkul}</option>
+              ))}
+            </select>
+            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-500">
+              <ChevronDown class="w-4 h-4" />
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label for="deskripsi" class="block text-sm font-medium text-gray-700 mb-1.5">Deskripsi</label>
+          <textarea id="deskripsi" name="deskripsi" rows="4"
+            class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none resize-none">{task.deskripsi}</textarea>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1.5">Lampiran (Opsional)</label>
+          <div class="flex items-center gap-3">
+            <input type="hidden" id="lampiranUrl" name="lampiranUrl" value={task.lampiranUrl || ''} />
+            <input
+              type="file"
+              id="fileInput"
+              class="hidden"
+            />
+            <button
+              type="button"
+              id="uploadBtn"
+              class="px-4 py-2 bg-white border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors"
+            >
+              Pilih File
+            </button>
+            <span id="fileName" class="text-sm text-gray-500">
+              {task.lampiranUrl ? 'File sudah ada (upload baru untuk mengganti)' : 'Tidak ada file yang dipilih'}
+            </span>
+          </div>
+          <p class="text-xs text-gray-500 mt-1.5">Atau masukkan URL langsung:</p>
+          <input
+            type="url"
+            id="lampiranUrlInput"
+            value={task.lampiranUrl || ''}
+            placeholder="https://..."
+            class="w-full mt-1 px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+          />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label for="deadline" class="block text-sm font-medium text-gray-700 mb-1.5">Deadline</label>
+            <input type="datetime-local" id="deadline" name="deadline" required value={deadlineStr}
+              class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+          </div>
+          <div>
+            <label for="prioritas" class="block text-sm font-medium text-gray-700 mb-1.5">Prioritas</label>
+            <div class="relative">
+              <select id="prioritas" name="prioritas" required
+                class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none appearance-none bg-white">
+                <option value="RENDAH" selected={task.prioritas === 'RENDAH'}>🟢 Rendah</option>
+                <option value="SEDANG" selected={task.prioritas === 'SEDANG'}>🟡 Sedang</option>
+                <option value="TINGGI" selected={task.prioritas === 'TINGGI'}>🔴 Tinggi</option>
+              </select>
+              <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-500">
+                <ChevronDown class="w-4 h-4" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3 pt-2">
+          <button type="submit" class="bg-indigo-600 text-white px-6 py-2.5 rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors">
+            Simpan Perubahan
+          </button>
+          <a href={`/tugas/${task.id}`} class="px-6 py-2.5 text-gray-600 text-sm hover:text-gray-800">Batal</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</MainLayout>
+
+<script>
+  const fileInput = document.getElementById('fileInput') as HTMLInputElement;
+  const uploadBtn = document.getElementById('uploadBtn');
+  const fileName = document.getElementById('fileName');
+  const lampiranUrl = document.getElementById('lampiranUrl') as HTMLInputElement;
+  const lampiranUrlInput = document.getElementById('lampiranUrlInput') as HTMLInputElement;
+
+  uploadBtn?.addEventListener('click', () => {
+    fileInput?.click();
+  });
+
+  fileInput?.addEventListener('change', async (e) => {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+
+    if (fileName) fileName.textContent = 'Mengunggah...';
+    if (uploadBtn) (uploadBtn as HTMLButtonElement).disabled = true;
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+      const res = await fetch('/api/upload', {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        lampiranUrl.value = data.url;
+        lampiranUrlInput.value = data.url;
+        if (fileName) fileName.textContent = file.name;
+      } else {
+        if (fileName) fileName.textContent = 'Gagal mengunggah file';
+      }
+    } catch (err) {
+      console.error(err);
+      if (fileName) fileName.textContent = 'Terjadi kesalahan';
+    } finally {
+      if (uploadBtn) (uploadBtn as HTMLButtonElement).disabled = false;
+    }
+  });
+
+  lampiranUrlInput?.addEventListener('input', (e) => {
+    lampiranUrl.value = (e.target as HTMLInputElement).value;
+  });
+</script>

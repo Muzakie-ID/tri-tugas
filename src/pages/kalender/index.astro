@@ -1,0 +1,144 @@
+---
+import MainLayout from '@/layouts/MainLayout.astro';
+import { prisma } from '@/lib/prisma';
+import { ChevronLeft, ChevronRight } from '@lucide/astro';
+
+const user = Astro.locals.user!;
+
+// Get current month and year from URL or default to current date
+const url = new URL(Astro.request.url);
+const monthParam = url.searchParams.get('month');
+const yearParam = url.searchParams.get('year');
+
+const currentDate = new Date();
+let currentMonth = monthParam ? parseInt(monthParam) : currentDate.getMonth();
+let currentYear = yearParam ? parseInt(yearParam) : currentDate.getFullYear();
+
+// Handle month overflow/underflow
+if (currentMonth > 11) {
+  currentMonth = 0;
+  currentYear++;
+} else if (currentMonth < 0) {
+  currentMonth = 11;
+  currentYear--;
+}
+
+// Get tasks for the current month
+const startOfMonth = new Date(currentYear, currentMonth, 1);
+const endOfMonth = new Date(currentYear, currentMonth + 1, 0, 23, 59, 59);
+
+const tasks = await prisma.task.findMany({
+  where: {
+    deadline: {
+      gte: startOfMonth,
+      lte: endOfMonth,
+    },
+  },
+  include: { subject: true },
+});
+
+// Calendar logic
+const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+const firstDayOfMonth = new Date(currentYear, currentMonth, 1).getDay(); // 0 = Sunday, 1 = Monday, etc.
+
+const monthNames = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+];
+
+const days = Array.from({ length: daysInMonth }, (_, i) => i + 1);
+const blanks = Array.from({ length: firstDayOfMonth }, (_, i) => i);
+
+function getTasksForDay(day: number) {
+  return tasks.filter(t => t.deadline.getDate() === day);
+}
+
+function getPriorityColor(p: string) {
+  if (p === 'TINGGI') return 'bg-red-100 text-red-700 border-red-200';
+  if (p === 'SEDANG') return 'bg-yellow-100 text-yellow-700 border-yellow-200';
+  return 'bg-green-100 text-green-700 border-green-200';
+}
+---
+
+<MainLayout title="Kalender Tugas">
+  <div>
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <h1 class="text-2xl font-bold text-gray-900">Kalender Tugas</h1>
+        <p class="text-gray-500 mt-1">Lihat jadwal deadline tugas Anda</p>
+      </div>
+      
+      <div class="flex items-center gap-4 bg-white border border-gray-200 rounded-lg p-1">
+        <a 
+          href={`/kalender?month=${currentMonth - 1}&year=${currentYear}`}
+          class="p-2 hover:bg-gray-100 rounded-md transition-colors text-gray-600"
+        >
+          <ChevronLeft class="w-5 h-5" />
+        </a>
+        <span class="font-medium text-gray-900 min-w-[120px] text-center">
+          {monthNames[currentMonth]} {currentYear}
+        </span>
+        <a 
+          href={`/kalender?month=${currentMonth + 1}&year=${currentYear}`}
+          class="p-2 hover:bg-gray-100 rounded-md transition-colors text-gray-600"
+        >
+          <ChevronRight class="w-5 h-5" />
+        </a>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-xl border border-gray-200 overflow-hidden">
+      <!-- Days of week header -->
+      <div class="grid grid-cols-7 border-b border-gray-200 bg-gray-50">
+        {['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'].map(day => (
+          <div class="py-3 text-center text-sm font-medium text-gray-500 border-r border-gray-200 last:border-r-0">
+            {day}
+          </div>
+        ))}
+      </div>
+
+      <!-- Calendar grid -->
+      <div class="grid grid-cols-7 auto-rows-[minmax(120px,auto)]">
+        {blanks.map(() => (
+          <div class="border-r border-b border-gray-200 bg-gray-50/50"></div>
+        ))}
+        
+        {days.map(day => {
+          const dayTasks = getTasksForDay(day);
+          const isToday = 
+            day === currentDate.getDate() && 
+            currentMonth === currentDate.getMonth() && 
+            currentYear === currentDate.getFullYear();
+
+          return (
+            <div class={`border-r border-b border-gray-200 p-2 transition-colors hover:bg-gray-50 ${isToday ? 'bg-indigo-50/30' : ''}`}>
+              <div class="flex justify-between items-start mb-2">
+                <span class={`text-sm font-medium w-7 h-7 flex items-center justify-center rounded-full ${isToday ? 'bg-indigo-600 text-white' : 'text-gray-700'}`}>
+                  {day}
+                </span>
+                {dayTasks.length > 0 && (
+                  <span class="text-xs font-medium text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded">
+                    {dayTasks.length}
+                  </span>
+                )}
+              </div>
+              
+              <div class="space-y-1.5">
+                {dayTasks.map(task => (
+                  <a 
+                    href={`/tugas/${task.id}`}
+                    class={`block px-2 py-1.5 text-xs rounded border truncate transition-colors hover:opacity-80 ${getPriorityColor(task.prioritas)}`}
+                    title={`${task.judul} - ${task.subject.namaMatkul}`}
+                  >
+                    <div class="font-semibold truncate">{task.judul}</div>
+                    <div class="truncate opacity-80">{task.subject.namaMatkul}</div>
+                  </a>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  </div>
+</MainLayout>

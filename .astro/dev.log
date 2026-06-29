@@ -1,0 +1,9 @@
+{"message":"Enabling sessions with filesystem storage","label":"@astrojs/node","level":"info"}
+{"message":"connected.","label":"vite","level":"info"}
+{"message":"Generated 2ms","label":"types","level":"info"}
+{"message":"connected.","label":"vite","level":"info"}
+{"message":" astro  v7.0.3 ready in 8631 ms\n┃ Local    http://localhost:4321/\n┃ Network  use --host to expose","label":"SKIP_FORMAT","level":"info"}
+{"message":"watching for file changes...","label":null,"level":"info"}
+{"message":"[302] /login 407ms","label":null,"level":"info"}
+{"message":"[302] / 1ms","label":null,"level":"info"}
+{"message":"[200] /login 24ms","label":null,"level":"info"}

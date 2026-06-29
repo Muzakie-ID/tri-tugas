@@ -1,0 +1,219 @@
+---
+import MainLayout from '@/layouts/MainLayout.astro';
+import { prisma } from '@/lib/prisma';
+import { formatDate, daysUntilDeadline } from '@/lib/utils';
+import { Plus, ClipboardCheck, ArrowLeft, ChevronDown } from '@lucide/astro';
+
+const user = Astro.locals.user!;
+const isAdmin = user.role === 'ADMIN';
+
+// Get filter params
+const url = Astro.url;
+const filterSubject = url.searchParams.get('matkul') || '';
+const filterPriority = url.searchParams.get('prioritas') || '';
+
+// Build where clause
+const where: any = {};
+if (filterSubject) where.subjectId = parseInt(filterSubject);
+if (filterPriority) where.prioritas = filterPriority;
+
+const tasks = await prisma.task.findMany({
+  where,
+  include: {
+    subject: true,
+    statuses: isAdmin ? { include: { user: true } } : { where: { userId: user.userId } },
+    favoritedBy: { where: { userId: user.userId } },
+  },
+  orderBy: { deadline: 'asc' },
+});
+
+// Sort tasks: favorites first
+tasks.sort((a, b) => {
+  const aFav = a.favoritedBy.length > 0 ? 1 : 0;
+  const bFav = b.favoritedBy.length > 0 ? 1 : 0;
+  if (aFav !== bFav) return bFav - aFav;
+  return a.deadline.getTime() - b.deadline.getTime();
+});
+
+const subjects = await prisma.subject.findMany({ orderBy: { namaMatkul: 'asc' } });
+
+function getPriorityDot(p: string) {
+  if (p === 'TINGGI') return 'bg-red-500';
+  if (p === 'SEDANG') return 'bg-yellow-500';
+  return 'bg-green-500';
+}
+
+function getPriorityBadge(p: string) {
+  if (p === 'TINGGI') return 'text-red-700 bg-red-50 border-red-200';
+  if (p === 'SEDANG') return 'text-yellow-700 bg-yellow-50 border-yellow-200';
+  return 'text-green-700 bg-green-50 border-green-200';
+}
+
+function getPriorityLabel(p: string) {
+  if (p === 'TINGGI') return 'Tinggi';
+  if (p === 'SEDANG') return 'Sedang';
+  return 'Rendah';
+}
+
+function getStatusBadge(s: string) {
+  if (s === 'SELESAI') return 'text-green-700 bg-green-50';
+  if (s === 'SEDANG_DIKERJAKAN') return 'text-yellow-700 bg-yellow-50';
+  return 'text-red-700 bg-red-50';
+}
+
+function getStatusLabel(s: string) {
+  if (s === 'SELESAI') return 'Selesai';
+  if (s === 'SEDANG_DIKERJAKAN') return 'Sedang Dikerjakan';
+  return 'Belum Dikerjakan';
+}
+
+function getDeadlineInfo(deadline: Date) {
+  const days = daysUntilDeadline(deadline);
+  if (days < 0) return { text: 'Lewat deadline', color: 'text-red-600' };
+  if (days === 0) return { text: 'Hari ini!', color: 'text-red-600' };
+  if (days === 1) return { text: 'Besok', color: 'text-orange-600' };
+  if (days <= 3) return { text: `${days} hari lagi`, color: 'text-yellow-600' };
+  return { text: `${days} hari lagi`, color: 'text-gray-500' };
+}
+---
+
+<MainLayout title="Daftar Tugas">
+  <!-- Header -->
+  <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+    <div class="flex items-center gap-3">
+      <a href="/dashboard" class="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
+        <ArrowLeft class="w-5 h-5" />
+      </a>
+      <div>
+        <h1 class="text-2xl font-bold text-gray-900">Daftar Tugas</h1>
+        <p class="text-gray-500 mt-1">{tasks.length} tugas ditemukan</p>
+      </div>
+    </div>
+    {isAdmin && (
+      <a
+        href="/tugas/tambah"
+        class="inline-flex items-center gap-2 bg-indigo-600 text-white px-4 py-2.5 rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors"
+      >
+        <Plus class="w-4 h-4" />
+        Tambah Tugas
+      </a>
+    )}
+  </div>
+
+  <!-- Filters -->
+  <div class="bg-white rounded-xl border border-gray-200 p-4 mb-6">
+    <form method="get" class="flex flex-col sm:flex-row gap-3">
+      <div class="relative">
+        <select
+          name="matkul"
+          class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none appearance-none bg-white pr-10"
+        >
+          <option value="">Semua Mata Kuliah</option>
+          {subjects.map((s) => (
+            <option value={s.id} selected={filterSubject === String(s.id)}>{s.namaMatkul}</option>
+          ))}
+        </select>
+        <ChevronDown class="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+      </div>
+      <div class="relative">
+        <select
+          name="prioritas"
+          class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none appearance-none bg-white pr-10"
+        >
+          <option value="">Semua Prioritas</option>
+          <option value="TINGGI" selected={filterPriority === 'TINGGI'}>Tinggi</option>
+          <option value="SEDANG" selected={filterPriority === 'SEDANG'}>Sedang</option>
+          <option value="RENDAH" selected={filterPriority === 'RENDAH'}>Rendah</option>
+        </select>
+        <ChevronDown class="w-4 h-4 text-gray-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+      </div>
+      <button
+        type="submit"
+        class="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg text-sm font-medium hover:bg-gray-200 transition-colors"
+      >
+        Filter
+      </button>
+      {(filterSubject || filterPriority) && (
+        <a href="/tugas" class="px-4 py-2 text-gray-500 text-sm hover:text-gray-700 flex items-center">
+          Reset
+        </a>
+      )}
+    </form>
+  </div>
+
+  <!-- Task List -->
+  {tasks.length === 0 ? (
+    <div class="bg-white rounded-xl border border-gray-200 p-12 text-center">
+      <ClipboardCheck class="w-16 h-16 text-gray-300 mx-auto mb-4" />
+      <p class="text-gray-500">Belum ada tugas</p>
+    </div>
+  ) : (
+    <div class="space-y-3">
+      {tasks.map((task) => {
+        const deadlineInfo = getDeadlineInfo(task.deadline);
+        const myStatus = task.statuses[0];
+        const isFavorite = task.favoritedBy.length > 0;
+        return (
+          <div class="relative group">
+            <a href={`/tugas/${task.id}`} class="block bg-white rounded-xl border border-gray-200 p-5 hover:shadow-sm hover:border-gray-300 transition-all">
+              <div class="flex items-start gap-4">
+                <div class={`w-2.5 h-2.5 rounded-full mt-1.5 flex-shrink-0 ${getPriorityDot(task.prioritas)}`}></div>
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-start justify-between gap-3">
+                    <div class="flex items-center gap-2">
+                      <h3 class="text-sm font-semibold text-gray-900">{task.judul}</h3>
+                      {isFavorite && (
+                        <svg class="w-4 h-4 text-yellow-400 fill-current" viewBox="0 0 20 20">
+                          <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                        </svg>
+                      )}
+                    </div>
+                    <div class="flex items-center gap-2 flex-shrink-0">
+                      <span class={`text-xs font-medium px-2 py-0.5 rounded-full border ${getPriorityBadge(task.prioritas)}`}>
+                        {getPriorityLabel(task.prioritas)}
+                      </span>
+                    </div>
+                  </div>
+                  <p class="text-xs text-gray-500 mt-0.5">{task.subject.namaMatkul}</p>
+                  {task.deskripsi && (
+                    <p class="text-xs text-gray-500 mt-2 line-clamp-1">{task.deskripsi}</p>
+                  )}
+                  <div class="flex items-center gap-4 mt-3">
+                    <span class={`text-xs ${deadlineInfo.color}`}>
+                      📅 {formatDate(task.deadline)} · {deadlineInfo.text}
+                    </span>
+                    {!isAdmin && myStatus && (
+                      <span class={`text-xs font-medium px-2 py-0.5 rounded-full ${getStatusBadge(myStatus.status)}`}>
+                        {getStatusLabel(myStatus.status)}
+                      </span>
+                    )}
+                    {isAdmin && (
+                      <span class="text-xs text-gray-400">
+                        {task.statuses.filter((s: any) => s.status === 'SELESAI').length}/{task.statuses.length} selesai
+                      </span>
+                    )}
+                    {task.lampiranUrl && (
+                      <span class="text-xs text-indigo-600 flex items-center gap-1">
+                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"></path></svg>
+                        Ada Lampiran
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </a>
+            {!isAdmin && (
+              <form method="POST" action={`/api/tasks/${task.id}/favorite`} class="absolute top-4 right-20 opacity-0 group-hover:opacity-100 transition-opacity">
+                <button type="submit" class="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-yellow-500 transition-colors" title={isFavorite ? "Hapus dari favorit" : "Tandai favorit"}>
+                  <svg class={`w-5 h-5 ${isFavorite ? 'text-yellow-400 fill-current' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z" />
+                  </svg>
+                </button>
+              </form>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  )}
+</MainLayout>

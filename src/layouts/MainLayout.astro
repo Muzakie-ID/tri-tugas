@@ -1,0 +1,298 @@
+---
+import '@/styles/global.css';
+import { LayoutDashboard, ClipboardCheck, BookOpen, Users, Megaphone, Bell, LogOut, Menu, X, Calendar, User as UserIcon } from '@lucide/astro';
+
+interface Props {
+  title?: string;
+}
+
+const { title = 'KelasTask' } = Astro.props;
+const user = Astro.locals.user;
+const currentPath = Astro.url.pathname;
+
+const navItems = [
+  { label: 'Dashboard', href: '/dashboard', icon: 'dashboard' },
+  { label: 'Tugas', href: '/tugas', icon: 'task' },
+  { label: 'Jadwal', href: '/jadwal', icon: 'calendar' },
+  { label: 'Kalender', href: '/kalender', icon: 'calendar' },
+  { label: 'Mata Kuliah', href: '/matkul', icon: 'book', adminOnly: true },
+  { label: 'Anggota', href: '/anggota', icon: 'users', adminOnly: true },
+  { label: 'Pengumuman', href: '/pengumuman', icon: 'announce' },
+  { label: 'Reminder', href: '/reminder', icon: 'bell', adminOnly: true },
+  { label: 'Profil', href: '/profil', icon: 'user' },
+];
+
+const filteredNav = navItems.filter(
+  (item) => !item.adminOnly || user?.role === 'ADMIN'
+);
+
+const iconComponents: Record<string, any> = {
+  dashboard: LayoutDashboard,
+  task: ClipboardCheck,
+  calendar: Calendar,
+  book: BookOpen,
+  users: Users,
+  announce: Megaphone,
+  bell: Bell,
+  user: UserIcon,
+};
+---
+
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} - KelasTask</title>
+  </head>
+  <body class="min-h-screen bg-gray-50">
+    <div class="flex h-screen overflow-hidden">
+      <!-- Sidebar -->
+      <aside class="hidden lg:flex lg:flex-col w-64 bg-white border-r border-gray-200">
+        <!-- Logo -->
+        <div class="flex items-center gap-3 px-6 py-5 border-b border-gray-200">
+          <div class="w-9 h-9 bg-indigo-600 rounded-lg flex items-center justify-center">
+            <span class="text-white font-bold text-sm">KT</span>
+          </div>
+          <div>
+            <h1 class="font-bold text-gray-900 text-lg leading-tight">KelasTask</h1>
+            <p class="text-xs text-gray-500">Pengingat Tugas Kelas</p>
+          </div>
+        </div>
+
+        <!-- Navigation -->
+        <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+          {filteredNav.map((item) => {
+            const isActive = currentPath === item.href || currentPath.startsWith(item.href + '/');
+            return (
+              <a
+                href={item.href}
+                class:list={[
+                  'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
+                  isActive
+                    ? 'bg-indigo-50 text-indigo-700'
+                    : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900',
+                ]}
+              >
+                {() => {
+                  const IconComp = iconComponents[item.icon];
+                  return <IconComp class="w-5 h-5" />;
+                }}
+                {item.label}
+              </a>
+            );
+          })}
+        </nav>
+
+        <!-- User Info -->
+        <div class="border-t border-gray-200 p-4">
+          <a href="/profil" class="flex items-center gap-3 p-2 -mx-2 rounded-lg hover:bg-gray-50 transition-colors">
+            {user?.avatar ? (
+              <img src={user.avatar} alt={user.name} class="w-9 h-9 rounded-full object-cover shrink-0 border border-gray-200" />
+            ) : (
+              <div class="w-9 h-9 bg-indigo-100 rounded-full flex items-center justify-center shrink-0">
+                <span class="text-indigo-700 font-semibold text-sm">
+                  {user?.name?.charAt(0)?.toUpperCase()}
+                </span>
+              </div>
+            )}
+            <div class="flex-1 min-w-0">
+              <p class="text-sm font-medium text-gray-900 truncate">{user?.name}</p>
+              <p class="text-xs text-gray-500 capitalize">{user?.role?.toLowerCase()}</p>
+            </div>
+          </a>
+          <button
+            id="logout-btn"
+            class="mt-2 w-full flex items-center justify-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+          >
+            <LogOut class="w-4 h-4" />
+            Keluar
+          </button>
+        </div>
+      </aside>
+
+      <!-- Main Content -->
+      <div class="flex-1 flex flex-col overflow-hidden">
+        <!-- Top Header (Mobile) -->
+        <header class="lg:hidden flex items-center justify-between px-4 py-3 bg-white border-b border-gray-200">
+          <button id="mobile-menu-btn" class="p-2 text-gray-600 hover:text-gray-900">
+            <Menu class="w-6 h-6" />
+          </button>
+          <div class="flex items-center gap-2">
+            <div class="w-7 h-7 bg-indigo-600 rounded-lg flex items-center justify-center">
+              <span class="text-white font-bold text-xs">KT</span>
+            </div>
+            <span class="font-bold text-gray-900">KelasTask</span>
+          </div>
+          {user?.avatar ? (
+            <img src={user.avatar} alt={user.name} class="w-8 h-8 rounded-full object-cover border border-gray-200" />
+          ) : (
+            <div class="w-8 h-8 bg-indigo-100 rounded-full flex items-center justify-center">
+              <span class="text-indigo-700 font-semibold text-xs">
+                {user?.name?.charAt(0)?.toUpperCase()}
+              </span>
+            </div>
+          )}
+        </header>
+
+        <!-- Mobile Sidebar Overlay -->
+        <div id="mobile-sidebar" class="lg:hidden fixed inset-0 z-50 hidden">
+          <div id="mobile-overlay" class="absolute inset-0 bg-black/50"></div>
+          <aside class="relative w-64 h-full bg-white shadow-xl flex flex-col">
+            <div class="flex items-center justify-between px-6 py-5 border-b border-gray-200">
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 bg-indigo-600 rounded-lg flex items-center justify-center">
+                  <span class="text-white font-bold text-sm">KT</span>
+                </div>
+                <h1 class="font-bold text-gray-900 text-lg">KelasTask</h1>
+              </div>
+              <button id="close-mobile-menu" class="p-1 text-gray-400 hover:text-gray-600">
+                <X class="w-5 h-5" />
+              </button>
+            </div>
+            <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+              {filteredNav.map((item) => {
+                const isActive = currentPath === item.href || currentPath.startsWith(item.href + '/');
+                return (
+                  <a
+                    href={item.href}
+                    class:list={[
+                      'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
+                      isActive
+                        ? 'bg-indigo-50 text-indigo-700'
+                        : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900',
+                    ]}
+                  >
+                    {() => {
+                      const IconComp = iconComponents[item.icon];
+                      return <IconComp class="w-5 h-5" />;
+                    }}
+                    {item.label}
+                  </a>
+                );
+              })}
+            </nav>
+            <div class="border-t border-gray-200 p-4">
+              <a href="/profil" class="flex items-center gap-3 mb-2 p-2 -mx-2 rounded-lg hover:bg-gray-50 transition-colors">
+                {user?.avatar ? (
+                  <img src={user.avatar} alt={user.name} class="w-9 h-9 rounded-full object-cover shrink-0 border border-gray-200" />
+                ) : (
+                  <div class="w-9 h-9 bg-indigo-100 rounded-full flex items-center justify-center shrink-0">
+                    <span class="text-indigo-700 font-semibold text-sm">
+                      {user?.name?.charAt(0)?.toUpperCase()}
+                    </span>
+                  </div>
+                )}
+                <div class="flex-1 min-w-0">
+                  <p class="text-sm font-medium text-gray-900 truncate">{user?.name}</p>
+                  <p class="text-xs text-gray-500 capitalize">{user?.role?.toLowerCase()}</p>
+                </div>
+              </a>
+              <button
+                id="logout-btn-mobile"
+                class="w-full flex items-center justify-center gap-2 px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+              >
+                Keluar
+              </button>
+            </div>
+          </aside>
+        </div>
+
+        <!-- Page Content -->
+        <main class="flex-1 overflow-y-auto p-4 lg:p-8">
+          <slot />
+        </main>
+      </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2"></div>
+
+    <script>
+      // Mobile menu toggle
+      const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+      const closeMobileMenu = document.getElementById('close-mobile-menu');
+      const mobileSidebar = document.getElementById('mobile-sidebar');
+      const mobileOverlay = document.getElementById('mobile-overlay');
+
+      function openMenu() {
+        mobileSidebar?.classList.remove('hidden');
+      }
+      function closeMenu() {
+        mobileSidebar?.classList.add('hidden');
+      }
+
+      mobileMenuBtn?.addEventListener('click', openMenu);
+      closeMobileMenu?.addEventListener('click', closeMenu);
+      mobileOverlay?.addEventListener('click', closeMenu);
+
+      // Logout
+      async function handleLogout() {
+        await fetch('/api/auth/logout', { method: 'POST' });
+        window.location.href = '/login';
+      }
+
+      document.getElementById('logout-btn')?.addEventListener('click', handleLogout);
+      document.getElementById('logout-btn-mobile')?.addEventListener('click', handleLogout);
+
+      // Real-time Notifications (SSE)
+      const toastContainer = document.getElementById('toast-container');
+
+      function showToast(title: string, message: string, url?: string) {
+        if (!toastContainer) return;
+
+        const toast = document.createElement('div');
+        toast.className = 'bg-white border border-gray-200 shadow-lg rounded-lg p-4 w-80 transform transition-all duration-300 translate-y-full opacity-0';
+        
+        let content = `
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <h4 class="text-sm font-bold text-gray-900">${title}</h4>
+              <p class="text-sm text-gray-600 mt-1">${message}</p>
+            </div>
+            <button class="text-gray-400 hover:text-gray-600" onclick="this.closest('.bg-white').remove()">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+          </div>
+        `;
+
+        if (url) {
+          content += `<a href="${url}" class="block mt-3 text-sm font-medium text-indigo-600 hover:text-indigo-700">Lihat detail →</a>`;
+        }
+
+        toast.innerHTML = content;
+        toastContainer.appendChild(toast);
+
+        // Animate in
+        requestAnimationFrame(() => {
+          toast.classList.remove('translate-y-full', 'opacity-0');
+        });
+
+        // Auto remove after 5 seconds
+        setTimeout(() => {
+          toast.classList.add('translate-y-full', 'opacity-0');
+          setTimeout(() => toast.remove(), 300);
+        }, 5000);
+      }
+
+      // Connect to SSE
+      const evtSource = new EventSource('/api/notifications');
+      
+      evtSource.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          if (data.type === 'NEW_TASK' || data.type === 'NEW_ANNOUNCEMENT') {
+            showToast(data.title, data.message, data.url);
+          }
+        } catch (e) {
+          console.error('Error parsing notification:', e);
+        }
+      };
+
+      evtSource.onerror = () => {
+        console.error('SSE connection error');
+        // EventSource automatically tries to reconnect
+      };
+    </script>
+  </body>
+</html>

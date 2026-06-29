@@ -1,0 +1,97 @@
+---
+import MainLayout from '@/layouts/MainLayout.astro';
+import { prisma } from '@/lib/prisma';
+import { ArrowLeft, ChevronDown } from '@lucide/astro';
+
+const user = Astro.locals.user!;
+if (user.role !== 'ADMIN') return Astro.redirect('/dashboard');
+
+const subjects = await prisma.subject.findMany({ orderBy: { namaMatkul: 'asc' } });
+const days = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+
+if (Astro.request.method === 'POST') {
+  const formData = await Astro.request.formData();
+  const subjectId = parseInt(formData.get('subject_id') as string);
+  const day = formData.get('day') as string;
+  const startTime = formData.get('start_time') as string;
+  const endTime = formData.get('end_time') as string;
+  const room = formData.get('room') as string;
+
+  await prisma.schedule.create({
+    data: { subjectId, day, startTime, endTime, room }
+  });
+
+  return Astro.redirect('/jadwal');
+}
+---
+
+<MainLayout title="Tambah Jadwal">
+  <div>
+    <div class="flex items-center gap-3 mb-6">
+      <a href="/jadwal" class="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
+        <ArrowLeft class="w-5 h-5" />
+      </a>
+      <div>
+        <h1 class="text-2xl font-bold text-gray-900">Tambah Jadwal</h1>
+        <p class="text-gray-500 mt-0.5">Buat jadwal kuliah baru</p>
+      </div>
+    </div>
+
+    <div class="bg-white rounded-xl border border-gray-200 p-6 max-w-2xl">
+      <form method="POST" class="space-y-5">
+        <div>
+          <label for="subject_id" class="block text-sm font-medium text-gray-700 mb-1.5">Mata Kuliah</label>
+          <div class="relative">
+            <select id="subject_id" name="subject_id" required class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none appearance-none bg-white">
+              <option value="">Pilih mata kuliah</option>
+              {subjects.map(s => (
+                <option value={s.id}>{s.namaMatkul}</option>
+              ))}
+            </select>
+            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-500">
+              <ChevronDown class="w-4 h-4" />
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label for="day" class="block text-sm font-medium text-gray-700 mb-1.5">Hari</label>
+          <div class="relative">
+            <select id="day" name="day" required class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none appearance-none bg-white">
+              <option value="">Pilih hari</option>
+              {days.map(d => (
+                <option value={d}>{d}</option>
+              ))}
+            </select>
+            <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-gray-500">
+              <ChevronDown class="w-4 h-4" />
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label for="start_time" class="block text-sm font-medium text-gray-700 mb-1.5">Jam Mulai</label>
+            <input type="time" id="start_time" name="start_time" required class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+          </div>
+          <div>
+            <label for="end_time" class="block text-sm font-medium text-gray-700 mb-1.5">Jam Selesai</label>
+            <input type="time" id="end_time" name="end_time" required class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label for="room" class="block text-sm font-medium text-gray-700 mb-1.5">Ruangan</label>
+          <input type="text" id="room" name="room" required placeholder="Contoh: Lab Komputer 1" class="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+        </div>
+
+        <div class="flex items-center gap-3 pt-2">
+          <button type="submit" class="bg-indigo-600 text-white px-6 py-2.5 rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors">
+            Simpan Jadwal
+          </button>
+          <a href="/jadwal" class="px-6 py-2.5 text-gray-600 text-sm hover:text-gray-800">Batal</a>
+        </div>
+      </form>
+    </div>
+  </div>
+</MainLayout>

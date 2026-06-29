@@ -1,0 +1,102 @@
+---
+import MainLayout from '@/layouts/MainLayout.astro';
+import { prisma } from '@/lib/prisma';
+import { formatDateTime } from '@/lib/utils';
+import { Info } from '@lucide/astro';
+
+const user = Astro.locals.user!;
+if (user.role !== 'ADMIN') return Astro.redirect('/dashboard');
+
+const reminders = await prisma.reminder.findMany({
+  orderBy: { sentAt: 'desc' },
+  include: {
+    task: { include: { subject: true } },
+    user: true,
+  },
+  take: 50,
+});
+
+const totalReminders = await prisma.reminder.count();
+
+function getReminderLabel(type: string) {
+  if (type === 'H3') return 'H-3';
+  if (type === 'H1') return 'H-1';
+  return 'Hari H';
+}
+
+function getReminderColor(type: string) {
+  if (type === 'HARI_H') return 'text-red-700 bg-red-50';
+  if (type === 'H1') return 'text-orange-700 bg-orange-50';
+  return 'text-blue-700 bg-blue-50';
+}
+---
+
+<MainLayout title="Reminder">
+  <div>
+    <div class="mb-6">
+      <h1 class="text-2xl font-bold text-gray-900">Reminder WhatsApp</h1>
+      <p class="text-gray-500 mt-1">Pengaturan dan log reminder otomatis</p>
+    </div>
+
+    <!-- Info Card -->
+    <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-5 mb-6">
+      <div class="flex gap-3">
+        <Info class="w-5 h-5 text-indigo-600 flex-shrink-0 mt-0.5" />
+        <div>
+          <p class="text-sm font-medium text-indigo-900">Jadwal Reminder Otomatis</p>
+          <p class="text-sm text-indigo-700 mt-1">Sistem akan mengirim reminder WhatsApp secara otomatis pada:</p>
+          <ul class="text-sm text-indigo-700 mt-2 space-y-1">
+            <li>• <strong>H-3</strong> sebelum deadline</li>
+            <li>• <strong>H-1</strong> sebelum deadline</li>
+            <li>• <strong>Hari H</strong> deadline</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+      <div class="bg-white rounded-xl border border-gray-200 p-4 text-center">
+        <p class="text-2xl font-bold text-gray-900">{totalReminders}</p>
+        <p class="text-xs text-gray-500 mt-1">Total Terkirim</p>
+      </div>
+      <div class="bg-white rounded-xl border border-gray-200 p-4 text-center">
+        <p class="text-2xl font-bold text-gray-900">{reminders.filter(r => r.reminderType === 'HARI_H').length}</p>
+        <p class="text-xs text-gray-500 mt-1">Reminder Hari H</p>
+      </div>
+      <div class="bg-white rounded-xl border border-gray-200 p-4 text-center">
+        <p class="text-2xl font-bold text-gray-900">{new Set(reminders.map(r => r.userId)).size}</p>
+        <p class="text-xs text-gray-500 mt-1">Mahasiswa Dikirim</p>
+      </div>
+    </div>
+
+    <!-- Log -->
+    <div class="bg-white rounded-xl border border-gray-200">
+      <div class="px-6 py-4 border-b border-gray-200">
+        <h2 class="font-semibold text-gray-900">Log Pengiriman</h2>
+      </div>
+      {reminders.length === 0 ? (
+        <div class="px-6 py-12 text-center">
+          <p class="text-gray-500 text-sm">Belum ada reminder yang terkirim</p>
+        </div>
+      ) : (
+        <div class="divide-y divide-gray-100">
+          {reminders.map((r) => (
+            <div class="flex items-center justify-between px-6 py-3">
+              <div class="flex items-center gap-3">
+                <span class={`text-xs font-medium px-2 py-1 rounded-full ${getReminderColor(r.reminderType)}`}>
+                  {getReminderLabel(r.reminderType)}
+                </span>
+                <div>
+                  <p class="text-sm text-gray-900">{r.task.judul}</p>
+                  <p class="text-xs text-gray-500">→ {r.user.name}</p>
+                </div>
+              </div>
+              <p class="text-xs text-gray-400">{formatDateTime(r.sentAt)}</p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  </div>
+</MainLayout>

@@ -1,0 +1,163 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MAHASISWA
+}
+
+enum Priority {
+  TINGGI
+  SEDANG
+  RENDAH
+}
+
+enum TaskStatus {
+  BELUM_DIKERJAKAN
+  SEDANG_DIKERJAKAN
+  SELESAI
+}
+
+enum ReminderType {
+  H3
+  H1
+  HARI_H
+}
+
+model User {
+  id         Int          @id @default(autoincrement())
+  name       String
+  email      String       @unique
+  phone      String?
+  password   String?
+  googleId   String?      @unique
+  avatar     String?
+  role       Role         @default(MAHASISWA)
+  createdAt  DateTime     @default(now()) @map("created_at")
+  updatedAt  DateTime     @updatedAt @map("updated_at")
+  taskStatus TaskStatusRecord[]
+  reminders  Reminder[]
+  createdTasks Task[]
+  announcements Announcement[]
+  favorites  Favorite[]
+
+  @@map("users")
+}
+
+model Subject {
+  id         Int      @id @default(autoincrement())
+  namaMatkul String   @map("nama_matkul")
+  semesterId Int?     @map("semester_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+  tasks      Task[]
+  schedules  Schedule[]
+  semester   Semester? @relation(fields: [semesterId], references: [id])
+
+  @@map("subjects")
+}
+
+model Task {
+  id         Int          @id @default(autoincrement())
+  subjectId  Int          @map("subject_id")
+  semesterId Int?         @map("semester_id")
+  judul      String
+  deskripsi  String?      @db.Text
+  lampiranUrl String?     @map("lampiran_url")
+  deadline   DateTime
+  prioritas  Priority     @default(SEDANG)
+  createdById Int         @map("created_by_id")
+  createdAt  DateTime     @default(now()) @map("created_at")
+  updatedAt  DateTime     @updatedAt @map("updated_at")
+  subject    Subject      @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  semester   Semester?    @relation(fields: [semesterId], references: [id])
+  createdBy  User         @relation(fields: [createdById], references: [id])
+  statuses   TaskStatusRecord[]
+  reminders  Reminder[]
+  favoritedBy Favorite[]
+
+  @@index([deadline])
+  @@map("tasks")
+}
+
+model TaskStatusRecord {
+  id     Int        @id @default(autoincrement())
+  taskId Int        @map("task_id")
+  userId Int        @map("user_id")
+  status TaskStatus @default(BELUM_DIKERJAKAN)
+  completedAt DateTime? @map("completed_at")
+  task   Task       @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user   User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, userId])
+  @@map("task_status")
+}
+
+model Announcement {
+  id        Int      @id @default(autoincrement())
+  judul     String
+  isi       String   @db.Text
+  createdById Int    @map("created_by_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  createdBy User     @relation(fields: [createdById], references: [id])
+
+  @@map("announcements")
+}
+
+model Reminder {
+  id           Int          @id @default(autoincrement())
+  taskId       Int          @map("task_id")
+  userId       Int          @map("user_id")
+  reminderType ReminderType @map("reminder_type")
+  sentAt       DateTime     @default(now()) @map("sent_at")
+  task         Task         @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([taskId, userId, reminderType])
+  @@index([sentAt])
+  @@map("reminders")
+}
+
+model Semester {
+  id        Int      @id @default(autoincrement())
+  nama      String
+  status    String   @default("AKTIF") // AKTIF, ARSIP
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  tasks     Task[]
+  subjects  Subject[]
+
+  @@map("semesters")
+}
+
+model Schedule {
+  id        Int      @id @default(autoincrement())
+  subjectId Int      @map("subject_id")
+  day       String
+  startTime String   @map("start_time")
+  endTime   String   @map("end_time")
+  room      String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@map("schedules")
+}
+
+model Favorite {
+  id        Int      @id @default(autoincrement())
+  userId    Int      @map("user_id")
+  taskId    Int      @map("task_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, taskId])
+  @@map("favorites")
+}

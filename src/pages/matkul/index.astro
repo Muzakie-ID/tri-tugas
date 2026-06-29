@@ -1,0 +1,114 @@
+---
+import MainLayout from '@/layouts/MainLayout.astro';
+import { prisma } from '@/lib/prisma';
+import { BookOpen, Pencil, Trash2 } from '@lucide/astro';
+
+const user = Astro.locals.user!;
+if (user.role !== 'ADMIN') return Astro.redirect('/dashboard');
+
+// Handle form submissions
+if (Astro.request.method === 'POST') {
+  const formData = await Astro.request.formData();
+  const action = formData.get('_action') as string;
+
+  if (action === 'create') {
+    const namaMatkul = formData.get('nama_matkul') as string;
+    if (namaMatkul?.trim()) {
+      await prisma.subject.create({ data: { namaMatkul: namaMatkul.trim() } });
+    }
+  } else if (action === 'update') {
+    const id = parseInt(formData.get('id') as string);
+    const namaMatkul = formData.get('nama_matkul') as string;
+    if (namaMatkul?.trim()) {
+      await prisma.subject.update({ where: { id }, data: { namaMatkul: namaMatkul.trim() } });
+    }
+  } else if (action === 'delete') {
+    const id = parseInt(formData.get('id') as string);
+    await prisma.subject.delete({ where: { id } });
+  }
+
+  return Astro.redirect('/matkul');
+}
+
+const subjects = await prisma.subject.findMany({
+  orderBy: { namaMatkul: 'asc' },
+  include: { _count: { select: { tasks: true } } },
+});
+---
+
+<MainLayout title="Mata Kuliah">
+  <div>
+    <div class="mb-6">
+      <h1 class="text-2xl font-bold text-gray-900">Mata Kuliah</h1>
+      <p class="text-gray-500 mt-1">Kelola daftar mata kuliah</p>
+    </div>
+
+    <!-- Add Form -->
+    <div class="bg-white rounded-xl border border-gray-200 p-5 mb-6">
+      <form method="POST" class="flex gap-3">
+        <input type="hidden" name="_action" value="create" />
+        <input
+          type="text"
+          name="nama_matkul"
+          required
+          placeholder="Nama mata kuliah baru..."
+          class="flex-1 px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none"
+        />
+        <button type="submit" class="bg-indigo-600 text-white px-5 py-2.5 rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors whitespace-nowrap">
+          Tambah
+        </button>
+      </form>
+    </div>
+
+    <!-- List -->
+    {subjects.length === 0 ? (
+      <div class="bg-white rounded-xl border border-gray-200 p-12 text-center">
+        <p class="text-gray-500">Belum ada mata kuliah</p>
+      </div>
+    ) : (
+      <div class="bg-white rounded-xl border border-gray-200 divide-y divide-gray-100">
+        {subjects.map((subject) => (
+          <div class="flex items-center justify-between px-5 py-4 group" id={`subject-${subject.id}`}>
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 bg-indigo-50 rounded-lg flex items-center justify-center">
+                <BookOpen class="w-4 h-4 text-indigo-600" />
+              </div>
+              <div>
+                <p class="text-sm font-medium text-gray-900">{subject.namaMatkul}</p>
+                <p class="text-xs text-gray-500">{subject._count.tasks} tugas</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+              <button
+                onclick={`document.getElementById('edit-${subject.id}').classList.toggle('hidden'); document.getElementById('subject-${subject.id}').classList.toggle('hidden');`}
+                class="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg"
+              >
+                <Pencil class="w-4 h-4" />
+              </button>
+              <form method="POST" class="inline" onsubmit="return confirm('Hapus mata kuliah ini?')">
+                <input type="hidden" name="_action" value="delete" />
+                <input type="hidden" name="id" value={subject.id} />
+                <button type="submit" class="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg">
+                  <Trash2 class="w-4 h-4" />
+                </button>
+              </form>
+            </div>
+          </div>
+          <!-- Edit Form (hidden) -->
+          <div id={`edit-${subject.id}`} class="hidden px-5 py-4 bg-gray-50">
+            <form method="POST" class="flex gap-3">
+              <input type="hidden" name="_action" value="update" />
+              <input type="hidden" name="id" value={subject.id} />
+              <input type="text" name="nama_matkul" value={subject.namaMatkul} required
+                class="flex-1 px-4 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none" />
+              <button type="submit" class="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-indigo-700">Simpan</button>
+              <button type="button"
+                onclick={`document.getElementById('edit-${subject.id}').classList.add('hidden'); document.getElementById('subject-${subject.id}').classList.remove('hidden');`}
+                class="px-4 py-2 text-gray-500 text-sm hover:text-gray-700">Batal</button>
+            </form>
+          </div>
+        ))}
+      </div>
+    )}
+  </div>
+</MainLayout>
